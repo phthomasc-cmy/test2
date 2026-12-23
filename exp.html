@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CNY ⇄ HKD 匯率計算機及開支記錄表</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Noto Sans TC 及 Inter 字體 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- 配置 Tailwind 主題 -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '"Noto Sans TC"', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                            800: '#115e59',
+                            900: '#134e4a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 自訂滾動條與微互動動畫 */
+        body {
+            background-color: #f8fafc;
+            color: #1e293b;
+        }
+        .toast-enter {
+            animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .toast-leave {
+            animation: fadeOut 0.25s ease-in forwards;
+        }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(16px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes fadeOut {
+            from { opacity: 1; transform: translateY(0); }
+            to { opacity: 0; transform: translateY(8px); }
+        }
+        /* 移除數字輸入框的預設箭頭 */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+    </style>
+</head>
+<body class="min-h-screen antialiased pb-16">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-gradient-to-r from-brand-800 to-teal-700 text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center space-x-3">
+                <div class="bg-white/15 p-2 rounded-xl backdrop-blur-sm">
+                    <svg class="w-6 h-6 text-teal-100" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-tight">人民幣換港幣計算機</h1>
+                    <p class="text-xs text-teal-100 opacity-90">即時匯率換算連開支記錄表</p>
+                </div>
+            </div>
+
+            <!-- 頂部匯出/匯入快捷按鈕 -->
+            <div class="flex items-center gap-2">
+                <label class="cursor-pointer inline-flex items-center px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-white/15 hover:bg-white/25 transition active:scale-95">
+                    <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                    </svg>
+                    匯入 JSON
+                    <input type="file" id="importJsonInput" accept=".json,application/json" class="hidden">
+                </label>
+                <button id="exportJsonBtn" class="inline-flex items-center px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg bg-white text-brand-800 shadow-sm hover:bg-teal-50 transition active:scale-95">
+                    <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    匯出 JSON
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+        <!-- 頂部統計摘要卡片 -->
+        <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">總開支 (港幣 HKD)</p>
+                    <p class="text-2xl font-bold text-brand-700 mt-1" id="statTotalHKD">HK$ 0.00</p>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-brand-50 flex items-center justify-center text-brand-600 font-bold text-lg">
+                    $
+                </div>
+            </div>
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">總開支 (人民幣 CNY)</p>
+                    <p class="text-2xl font-bold text-slate-800 mt-1" id="statTotalCNY">¥ 0.00</p>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-amber-50 flex items-center justify-center text-amber-600 font-bold text-lg">
+                    ¥
+                </div>
+            </div>
+            <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">記錄總筆數</p>
+                    <p class="text-2xl font-bold text-slate-800 mt-1"><span id="statCount">0</span> <span class="text-sm font-normal text-slate-500">筆</span></p>
+                </div>
+                <div class="w-11 h-11 rounded-xl bg-slate-100 flex items-center justify-center text-slate-600">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                    </svg>
+                </div>
+            </div>
+        </section>
+
+        <!-- 主要工作區：左欄計算機 / 右欄新增開支 -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+            <!-- 即時匯率計算機卡片 -->
+            <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-100 p-5 sm:p-6 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <span class="w-2 h-5 bg-brand-600 rounded-full inline-block"></span>
+                            即時匯率計算機
+                        </h2>
+                        <span class="text-[11px] font-medium px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                            可手動調整自訂匯率
+                        </span>
+                    </div>
+
+                    <!-- 自訂匯率設定列 -->
+                    <div class="bg-slate-50 rounded-xl p-3.5 mb-5 border border-slate-200/70">
+                        <div class="flex items-center justify-between gap-2">
+                            <label for="exchangeRateInput" class="text-xs font-semibold text-slate-600 whitespace-nowrap">
+                                1 CNY 人民幣 =
+                            </label>
+                            <div class="relative flex-1 max-w-[140px]">
+                                <input type="number" id="exchangeRateInput" step="0.0001" min="0.0001" value="1.09"
+                                    class="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-right text-sm font-bold text-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+                            </div>
+                            <span class="text-xs font-semibold text-slate-600">HKD 港幣</span>
+                        </div>
+                        <p class="text-[11px] text-slate-400 mt-1.5 text-right" id="reverseRateHint">
+                            (反向參考：1 HKD ≈ 0.9174 CNY)
+                        </p>
+                    </div>
+
+                    <!-- 雙向換算輸入區 -->
+                    <div class="space-y-3 relative">
+                        <!-- 來源幣別 -->
+                        <div class="border border-slate-200 rounded-xl p-3.5 bg-white focus-within:ring-2 focus-within:ring-brand-500/30 focus-within:border-brand-500 transition">
+                            <div class="flex items-center justify-between mb-1">
+                                <span id="fromCurrencyLabel" class="text-xs font-bold text-slate-500">人民幣 (CNY)</span>
+                                <span id="fromCurrencyBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800">CNY</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span id="fromCurrencySymbol" class="text-xl font-bold text-slate-400">¥</span>
+                                <input type="number" id="calcAmountInput" placeholder="0.00" step="0.01" min="0" value="100"
+                                    class="w-full text-2xl font-bold text-slate-800 focus:outline-none bg-transparent">
+                            </div>
+                        </div>
+
+                        <!-- 一鍵對調按鈕 -->
+                        <div class="flex justify-center -my-2 relative z-10">
+                            <button id="swapCurrencyBtn" type="button" title="對調幣別"
+                                class="w-10 h-10 rounded-full bg-brand-600 hover:bg-brand-700 text-white shadow-md flex items-center justify-center transition transform active:rotate-180">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        <!-- 目標幣別 -->
+                        <div class="border border-brand-200 rounded-xl p-3.5 bg-brand-50/40">
+                            <div class="flex items-center justify-between mb-1">
+                                <span id="toCurrencyLabel" class="text-xs font-bold text-brand-700">港幣 (HKD)</span>
+                                <span id="toCurrencyBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded bg-brand-100 text-brand-800">HKD</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span id="toCurrencySymbol" class="text-xl font-bold text-brand-500">HK$</span>
+                                <div id="calcResultOutput" class="w-full text-2xl font-bold text-brand-800 truncate">109.00</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 快速加入開支按鈕 -->
+                <button id="quickAddToExpenseBtn" type="button"
+                    class="mt-5 w-full py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold shadow-sm transition flex items-center justify-center gap-2 active:scale-[0.98]">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                    </svg>
+                    將此金額一鍵填入開支記錄
+                </button>
+            </div>
+
+            <!-- 新增開支記錄表單卡片 -->
+            <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-100 p-5 sm:p-6">
+                <h2 class="text-base font-bold text-slate-800 flex items-center gap-2 mb-4">
+                    <span class="w-2 h-5 bg-teal-500 rounded-full inline-block"></span>
+                    新增開支記錄
+                </h2>
+
+                <form id="expenseForm" class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="expDate" class="block text-xs font-semibold text-slate-600 mb-1.5">日期</label>
+                            <input type="date" id="expDate" required
+                                class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+                        </div>
+                        <div>
+                            <label for="expCategory" class="block text-xs font-semibold text-slate-600 mb-1.5">分類</label>
+                            <select id="expCategory" required
+                                class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+                                <option value="餐飲">🍜 餐飲</option>
+                                <option value="交通">🚇 交通</option>
+                                <option value="購物">🛍️ 購物</option>
+                                <option value="住宿">🏨 住宿</option>
+                                <option value="娛樂">🎮 娛樂</option>
+                                <option value="其他">📝 其他</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="expTitle" class="block text-xs font-semibold text-slate-600 mb-1.5">項目名稱</label>
+                        <input type="text" id="expTitle" placeholder="例如：深圳午餐、高鐵車票、超市買餸..." required
+                            class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
+                        <div class="sm:col-span-5">
+                            <label for="expAmount" class="block text-xs font-semibold text-slate-600 mb-1.5">原幣金額</label>
+                            <input type="number" id="expAmount" step="0.01" min="0.01" placeholder="0.00" required
+                                class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+                        </div>
+                        <div class="sm:col-span-3">
+                            <label for="expCurrency" class="block text-xs font-semibold text-slate-600 mb-1.5">幣別</label>
+                            <select id="expCurrency"
+                                class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+                                <option value="CNY">CNY (¥)</option>
+                                <option value="HKD">HKD ($)</option>
+                            </select>
+                        </div>
+                        <div class="sm:col-span-4 bg-slate-50 rounded-xl px-3 py-2 border border-slate-200/80 text-right">
+                            <p class="text-[10px] text-slate-500 font-medium">即時換算預覽</p>
+                            <p id="expPreviewText" class="text-sm font-bold text-brand-700 truncate">HK$ 0.00</p>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="expNote" class="block text-xs font-semibold text-slate-600 mb-1.5">備註（選填）</label>
+                        <input type="text" id="expNote" placeholder="付款方式、地點或其他補充..."
+                            class="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500">
+                    </div>
+
+                    <div class="pt-1 flex justify-end">
+                        <button type="submit"
+                            class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition active:scale-95 flex items-center justify-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                            </svg>
+                            新增開支記錄
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- 開支記錄列表卡片 -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+            <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-center gap-2">
+                    <span class="w-2 h-5 bg-slate-700 rounded-full inline-block"></span>
+                    <h2 class="text-base font-bold text-slate-800">開支明細表</h2>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- 分類篩選 -->
+                    <select id="filterCategory"
+                        class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium bg-slate-50 text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        <option value="ALL">全部分類</option>
+                        <option value="餐飲">餐飲</option>
+                        <option value="交通">交通</option>
+                        <option value="購物">購物</option>
+                        <option value="住宿">住宿</option>
+                        <option value="娛樂">娛樂</option>
+                        <option value="其他">其他</option>
+                    </select>
+
+                    <!-- 清空全部按鈕 -->
+                    <button id="clearAllBtn" type="button"
+                        class="px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition active:scale-95">
+                        清空全部
+                    </button>
+                </div>
+            </div>
+
+            <!-- 表格容器（響應式水平捲動） -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50/80 text-slate-500 text-xs font-semibold border-b border-slate-100">
+                            <th class="py-3 px-4 whitespace-nowrap">日期</th>
+                            <th class="py-3 px-4">項目 / 備註</th>
+                            <th class="py-3 px-4 whitespace-nowrap">分類</th>
+                            <th class="py-3 px-4 text-right whitespace-nowrap">原幣金額</th>
+                            <th class="py-3 px-4 text-right whitespace-nowrap">折合港幣 (HKD)</th>
+                            <th class="py-3 px-4 text-right whitespace-nowrap">當時匯率</th>
+                            <th class="py-3 px-4 text-center whitespace-nowrap">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="expenseTableBody" class="divide-y divide-slate-100 text-sm">
+                        <!-- 動態插入記錄 -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- 空狀態提示 -->
+            <div id="emptyState" class="hidden py-12 px-4 text-center">
+                <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
+                    </svg>
+                </div>
+                <p class="text-sm font-medium text-slate-600">暫時未有任何開支記錄</p>
+                <p class="text-xs text-slate-400 mt-1">你可以使用上方計算機或表單開始新增記錄</p>
+            </div>
+        </section>
+
+        <footer class="text-center text-xs text-slate-400 pt-2">
+            所有資料均儲存在你的瀏覽器本地空間（localStorage），建議定期點擊「匯出 JSON」備份。
+        </footer>
+    </main>
+
+    <!-- 自訂確認 Modal（取代原生 confirm()） -->
+    <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 space-y-4">
+            <h3 id="confirmModalTitle" class="text-base font-bold text-slate-800">確認操作</h3>
+            <p id="confirmModalMessage" class="text-sm text-slate-600">你確定要執行此操作嗎？</p>
+            <div class="flex justify-end gap-2 pt-2">
+                <button id="confirmCancelBtn" type="button"
+                    class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition">
+                    取消
+                </button>
+                <button id="confirmOkBtn" type="button"
+                    class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold transition">
+                    確定
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast 提示容器 -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        // ==========================================
+        // 1. 狀態與常數管理
+        // ==========================================
+        const STORAGE_KEYS = {
+            EXPENSES: 'cny_hkd_expenses_v1',
+            RATE: 'cny_hkd_rate_v1'
+        };
+
+        const CATEGORY_BADGES = {
+            '餐飲': 'bg-orange-50 text-orange-700 border-orange-200',
+            '交通': 'bg-blue-50 text-blue-700 border-blue-200',
+            '購物': 'bg-pink-50 text-pink-700 border-pink-200',
+            '住宿': 'bg-indigo-50 text-indigo-700 border-indigo-200',
+            '娛樂': 'bg-purple-50 text-purple-700 border-purple-200',
+            '其他': 'bg-slate-100 text-slate-700 border-slate-200'
+        };
+
+        let state = {
+            rate: 1.09, // 預設 1 CNY = 1.09 HKD
+            direction: 'CNY_TO_HKD', // 或 'HKD_TO_CNY'
+            expenses: []
+        };
+
+        let confirmCallback = null;
+
+        // ==========================================
+        // 2. DOM 元素參照
+        // ==========================================
+        const els = {
+            rateInput: document.getElementById('exchangeRateInput'),
+            reverseRateHint: document.getElementById('reverseRateHint'),
+            calcAmountInput: document.getElementById('calcAmountInput'),
+            calcResultOutput: document.getElementById('calcResultOutput'),
+            fromLabel: document.getElementById('fromCurrencyLabel'),
+            fromBadge: document.getElementById('fromCurrencyBadge'),
+            fromSymbol: document.getElementById('fromCurrencySymbol'),
+            toLabel: document.getElementById('toCurrencyLabel'),
+            toBadge: document.getElementById('toCurrencyBadge'),
+            toSymbol: document.getElementById('toCurrencySymbol'),
+            swapBtn: document.getElementById('swapCurrencyBtn'),
+            quickAddBtn: document.getElementById('quickAddToExpenseBtn'),
+
+            form: document.getElementById('expenseForm'),
+            expDate: document.getElementById('expDate'),
+            expCategory: document.getElementById('expCategory'),
+            expTitle: document.getElementById('expTitle'),
+            expAmount: document.getElementById('expAmount'),
+            expCurrency: document.getElementById('expCurrency'),
+            expNote: document.getElementById('expNote'),
+            expPreviewText: document.getElementById('expPreviewText'),
+
+            statTotalHKD: document.getElementById('statTotalHKD'),
+            statTotalCNY: document.getElementById('statTotalCNY'),
+            statCount: document.getElementById('statCount'),
+
+            filterCategory: document.getElementById('filterCategory'),
+            tableBody: document.getElementById('expenseTableBody'),
+            emptyState: document.getElementById('emptyState'),
+            clearAllBtn: document.getElementById('clearAllBtn'),
+
+            exportJsonBtn: document.getElementById('exportJsonBtn'),
+            importJsonInput: document.getElementById('importJsonInput'),
+
+            toastContainer: document.getElementById('toastContainer'),
+            confirmModal: document.getElementById('confirmModal'),
+            confirmTitle: document.getElementById('confirmModalTitle'),
+            confirmMsg: document.getElementById('confirmModalMessage'),
+            confirmOkBtn: document.getElementById('confirmOkBtn'),
+            confirmCancelBtn: document.getElementById('confirmCancelBtn')
+        };
+
+        // ==========================================
+        // 3. 工具函式 (Toast, Modal, 格式化, 儲存)
+        // ==========================================
+        function showToast(message, type = 'success') {
+            const toast = document.createElement('div');
+            const colors = type === 'error'
+                ? 'bg-rose-600 text-white'
+                : type === 'info'
+                    ? 'bg-slate-800 text-white'
+                    : 'bg-brand-700 text-white';
+
+            toast.className = `toast-enter pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 ${colors}`;
+            toast.innerHTML = `<span>${message}</span>`;
+            els.toastContainer.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.remove('toast-enter');
+                toast.classList.add('toast-leave');
+                toast.addEventListener('animationend', () => toast.remove());
+            }, 2600);
+        }
+
+        function openConfirm(title, message, onConfirm) {
+            els.confirmTitle.textContent = title;
+            els.confirmMsg.textContent = message;
+            confirmCallback = onConfirm;
+            els.confirmModal.classList.remove('hidden');
+            els.confirmModal.classList.add('flex');
+        }
+
+        function closeConfirm() {
+            els.confirmModal.classList.add('hidden');
+            els.confirmModal.classList.remove('flex');
+            confirmCallback = null;
+        }
+
+        function formatMoney(num) {
+            const n = Number(num) || 0;
+            return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function getTodayString() {
+            const d = new Date();
+            const year = d.getFullYear();
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function loadFromStorage() {
+            try {
+                const savedRate = parseFloat(localStorage.getItem(STORAGE_KEYS.RATE));
+                if (!isNaN(savedRate) && savedRate > 0) {
+                    state.rate = savedRate;
+                }
+                const savedExpenses = localStorage.getItem(STORAGE_KEYS.EXPENSES);
+                if (savedExpenses) {
+                    const parsed = JSON.parse(savedExpenses);
+                    if (Array.isArray(parsed)) {
+                        state.expenses = parsed;
+                    }
+                }
+            } catch (err) {
+                console.error('讀取 localStorage 失敗:', err);
+            }
+        }
+
+        function saveToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.RATE, String(state.rate));
+                localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(state.expenses));
+            } catch (err) {
+                console.error('寫入 localStorage 失敗:', err);
+                showToast('瀏覽器儲存空間不足或受限', 'error');
+            }
+        }
+
+        // ==========================================
+        // 4. 計算機邏輯
+        // ==========================================
+        function updateCalculatorUI() {
+            els.rateInput.value = state.rate;
+            const reverseRate = state.rate > 0 ? (1 / state.rate).toFixed(4) : '0.0000';
+            els.reverseRateHint.textContent = `(反向參考：1 HKD ≈ ${reverseRate} CNY)`;
+
+            if (state.direction === 'CNY_TO_HKD') {
+                els.fromLabel.textContent = '人民幣 (CNY)';
+                els.fromBadge.textContent = 'CNY';
+                els.fromBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800';
+                els.fromSymbol.textContent = '¥';
+
+                els.toLabel.textContent = '港幣 (HKD)';
+                els.toBadge.textContent = 'HKD';
+                els.toBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded bg-brand-100 text-brand-800';
+                els.toSymbol.textContent = 'HK$';
+            } else {
+                els.fromLabel.textContent = '港幣 (HKD)';
+                els.fromBadge.textContent = 'HKD';
+                els.fromBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded bg-brand-100 text-brand-800';
+                els.fromSymbol.textContent = 'HK$';
+
+                els.toLabel.textContent = '人民幣 (CNY)';
+                els.toBadge.textContent = 'CNY';
+                els.toBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800';
+                els.toSymbol.textContent = '¥';
+            }
+
+            recalculate();
+        }
+
+        function recalculate() {
+            const amount = parseFloat(els.calcAmountInput.value) || 0;
+            let result = 0;
+            if (state.direction === 'CNY_TO_HKD') {
+                result = amount * state.rate;
+            } else {
+                result = state.rate > 0 ? amount / state.rate : 0;
+            }
+            els.calcResultOutput.textContent = formatMoney(result);
+            updateExpensePreview();
+        }
+
+        function updateExpensePreview() {
+            const amt = parseFloat(els.expAmount.value) || 0;
+            const curr = els.expCurrency.value;
+            if (curr === 'CNY') {
+                const hkd = amt * state.rate;
+                els.expPreviewText.textContent = `HK$ ${formatMoney(hkd)}`;
+            } else {
+                const cny = state.rate > 0 ? amt / state.rate : 0;
+                els.expPreviewText.textContent = `¥ ${formatMoney(cny)}`;
+            }
+        }
+
+        // ==========================================
+        // 5. 開支列表渲染與統計
+        // ==========================================
+        function renderExpenses() {
+            const filter = els.filterCategory.value;
+            const filtered = filter === 'ALL'
+                ? state.expenses
+                : state.expenses.filter(item => item.category === filter);
+
+            // 更新統計（依據當前篩選條件計算總數與總額）
+            const totalHKD = filtered.reduce((sum, item) => sum + (Number(item.amountHKD) || 0), 0);
+            const totalCNY = filtered.reduce((sum, item) => sum + (Number(item.amountCNY) || 0), 0);
+
+            els.statTotalHKD.textContent = `HK$ ${formatMoney(totalHKD)}`;
+            els.statTotalCNY.textContent = `¥ ${formatMoney(totalCNY)}`;
+            els.statCount.textContent = filtered.length;
+
+            if (filtered.length === 0) {
+                els.tableBody.innerHTML = '';
+                els.emptyState.classList.remove('hidden');
+                return;
+            }
+
+            els.emptyState.classList.add('hidden');
+            // 依日期由新至舊排序顯示
+            const sorted = [...filtered].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0));
+
+            els.tableBody.innerHTML = sorted.map(item => {
+                const badgeClass = CATEGORY_BADGES[item.category] || CATEGORY_BADGES['其他'];
+                const origSymbol = item.currency === 'CNY' ? '¥' : 'HK$';
+                const noteHtml = item.note
+                    ? `<div class="text-xs text-slate-400 mt-0.5">${escapeHtml(item.note)}</div>`
+                    : '';
+
+                return `
+                    <tr class="hover:bg-slate-50/70 transition">
+                        <td class="py-3.5 px-4 text-xs font-medium text-slate-500 whitespace-nowrap">${escapeHtml(item.date)}</td>
+                        <td class="py-3.5 px-4">
+                            <div class="font-semibold text-slate-800">${escapeHtml(item.title)}</div>
+                            ${noteHtml}
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${badgeClass}">
+                                ${escapeHtml(item.category)}
+                            </span>
+                        </td>
+                        <td class="py-3.5 px-4 text-right font-medium text-slate-700 whitespace-nowrap">
+                            ${origSymbol} ${formatMoney(item.originalAmount)}
+                            <span class="text-[10px] text-slate-400 ml-0.5">${escapeHtml(item.currency)}</span>
+                        </td>
+                        <td class="py-3.5 px-4 text-right font-bold text-brand-700 whitespace-nowrap">
+                            HK$ ${formatMoney(item.amountHKD)}
+                        </td>
+                        <td class="py-3.5 px-4 text-right text-xs text-slate-400 whitespace-nowrap">
+                            ${Number(item.rateUsed).toFixed(4)}
+                        </td>
+                        <td class="py-3.5 px-4 text-center whitespace-nowrap">
+                            <button type="button" onclick="deleteExpense('${item.id}')" title="刪除此記錄"
+                                class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // 供 inline onclick 呼叫的刪除函式
+        window.deleteExpense = function(id) {
+            state.expenses = state.expenses.filter(item => item.id !== id);
+            saveToStorage();
+            renderExpenses();
+            showToast('已刪除該筆開支記錄', 'info');
+        };
+
+        // ==========================================
+        // 6. 匯出與匯入 JSON
+        // ==========================================
+        function exportToJson() {
+            const totalHKD = state.expenses.reduce((s, x) => s + (Number(x.amountHKD) || 0), 0);
+            const totalCNY = state.expenses.reduce((s, x) => s + (Number(x.amountCNY) || 0), 0);
+
+            const payload = {
+                appName: 'CNY ⇄ HKD 匯率計算機及開支記錄表',
+                exportedAt: new Date().toISOString(),
+                currentRate_1CNY_to_HKD: state.rate,
+                summary: {
+                    totalRecords: state.expenses.length,
+                    totalHKD: Number(totalHKD.toFixed(2)),
+                    totalCNY: Number(totalCNY.toFixed(2))
+                },
+                expenses: state.expenses
+            };
+
+            const jsonStr = JSON.stringify(payload, null, 2);
+            const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const filename = `cny_hkd_expenses_${getTodayString()}.json`;
+
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            showToast(`已成功匯出 ${filename}`);
+        }
+
+        function handleImportJson(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    const importedList = Array.isArray(parsed) ? parsed : parsed.expenses;
+
+                    if (!Array.isArray(importedList)) {
+                        throw new Error('JSON 格式不正確');
+                    }
+
+                    // 更新匯率（如果檔案內有記錄）
+                    if (parsed.currentRate_1CNY_to_HKD && Number(parsed.currentRate_1CNY_to_HKD) > 0) {
+                        state.rate = Number(parsed.currentRate_1CNY_to_HKD);
+                    }
+
+                    // 合併不重複的記錄（以 id 為準）
+                    const existingIds = new Set(state.expenses.map(item => item.id));
+                    let addedCount = 0;
+
+                    importedList.forEach(item => {
+                        if (!item || typeof item !== 'object') return;
+                        const id = item.id || ('imp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7));
+                        if (!existingIds.has(id)) {
+                            const origAmt = Number(item.originalAmount) || 0;
+                            const curr = item.currency === 'HKD' ? 'HKD' : 'CNY';
+                            const r = Number(item.rateUsed) || state.rate;
+                            const hkd = item.amountHKD != null ? Number(item.amountHKD) : (curr === 'CNY' ? origAmt * r : origAmt);
+                            const cny = item.amountCNY != null ? Number(item.amountCNY) : (curr === 'CNY' ? origAmt : (r > 0 ? origAmt / r : 0));
+
+                            state.expenses.push({
+                                id,
+                                date: item.date || getTodayString(),
+                                title: item.title || '未命名項目',
+                                category: item.category || '其他',
+                                currency: curr,
+                                originalAmount: Number(origAmt.toFixed(2)),
+                                amountHKD: Number(hkd.toFixed(2)),
+                                amountCNY: Number(cny.toFixed(2)),
+                                rateUsed: r,
+                                note: item.note || '',
+                                createdAt: item.createdAt || Date.now()
+                            });
+                            existingIds.add(id);
+                            addedCount++;
+                        }
+                    });
+
+                    saveToStorage();
+                    updateCalculatorUI();
+                    renderExpenses();
+                    showToast(`匯入成功！新增了 ${addedCount} 筆記錄`);
+                } catch (err) {
+                    console.error(err);
+                    showToast('匯入失敗：請確認檔案為有效的 JSON 備份檔', 'error');
+                } finally {
+                    event.target.value = '';
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // ==========================================
+        // 7. 事件監聽綁定
+        // ==========================================
+        function bindEvents() {
+            // 匯率變更
+            els.rateInput.addEventListener('input', () => {
+                const val = parseFloat(els.rateInput.value);
+                if (!isNaN(val) && val > 0) {
+                    state.rate = val;
+                    saveToStorage();
+                    const reverseRate = (1 / state.rate).toFixed(4);
+                    els.reverseRateHint.textContent = `(反向參考：1 HKD ≈ ${reverseRate} CNY)`;
+                    recalculate();
+                }
+            });
+
+            // 計算機金額輸入
+            els.calcAmountInput.addEventListener('input', recalculate);
+
+            // 對調幣別
+            els.swapBtn.addEventListener('click', () => {
+                state.direction = state.direction === 'CNY_TO_HKD' ? 'HKD_TO_CNY' : 'CNY_TO_HKD';
+                updateCalculatorUI();
+            });
+
+            // 一鍵填入開支表單
+            els.quickAddBtn.addEventListener('click', () => {
+                const amt = parseFloat(els.calcAmountInput.value);
+                if (isNaN(amt) || amt <= 0) {
+                    showToast('請先在計算機輸入大於 0 的金額', 'error');
+                    return;
+                }
+                els.expAmount.value = amt.toFixed(2);
+                els.expCurrency.value = state.direction === 'CNY_TO_HKD' ? 'CNY' : 'HKD';
+                updateExpensePreview();
+                els.expTitle.focus();
+                els.expTitle.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                showToast('已填入金額，請輸入項目名稱後儲存', 'info');
+            });
+
+            // 表單金額/幣別變更時更新預覽
+            els.expAmount.addEventListener('input', updateExpensePreview);
+            els.expCurrency.addEventListener('change', updateExpensePreview);
+
+            // 提交新增開支
+            els.form.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const origAmt = parseFloat(els.expAmount.value);
+                if (isNaN(origAmt) || origAmt <= 0) {
+                    showToast('請輸入有效的金額', 'error');
+                    return;
+                }
+
+                const curr = els.expCurrency.value;
+                const amountHKD = curr === 'CNY' ? origAmt * state.rate : origAmt;
+                const amountCNY = curr === 'CNY' ? origAmt : (state.rate > 0 ? origAmt / state.rate : 0);
+
+                const newExpense = {
+                    id: 'exp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                    date: els.expDate.value || getTodayString(),
+                    category: els.expCategory.value,
+                    title: els.expTitle.value.trim(),
+                    currency: curr,
+                    originalAmount: Number(origAmt.toFixed(2)),
+                    amountHKD: Number(amountHKD.toFixed(2)),
+                    amountCNY: Number(amountCNY.toFixed(2)),
+                    rateUsed: state.rate,
+                    note: els.expNote.value.trim(),
+                    createdAt: Date.now()
+                };
+
+                state.expenses.push(newExpense);
+                saveToStorage();
+                renderExpenses();
+
+                // 重置部分表單欄位（保留日期與分類方便連續輸入）
+                els.expTitle.value = '';
+                els.expAmount.value = '';
+                els.expNote.value = '';
+                updateExpensePreview();
+                showToast(`已新增開支：${newExpense.title}`);
+            });
+
+            // 分類篩選
+            els.filterCategory.addEventListener('change', renderExpenses);
+
+            // 清空全部
+            els.clearAllBtn.addEventListener('click', () => {
+                if (state.expenses.length === 0) {
+                    showToast('目前沒有可清空的記錄', 'info');
+                    return;
+                }
+                openConfirm(
+                    '清空所有開支記錄',
+                    `確定要永久刪除全部 ${state.expenses.length} 筆開支記錄嗎？此操作無法復原。`,
+                    () => {
+                        state.expenses = [];
+                        saveToStorage();
+                        renderExpenses();
+                        showToast('已清空所有開支記錄', 'info');
+                    }
+                );
+            });
+
+            // 確認 Modal 按鈕
+            els.confirmCancelBtn.addEventListener('click', closeConfirm);
+            els.confirmOkBtn.addEventListener('click', () => {
+                if (typeof confirmCallback === 'function') {
+                    confirmCallback();
+                }
+                closeConfirm();
+            });
+
+            // 匯出 / 匯入 JSON
+            els.exportJsonBtn.addEventListener('click', exportToJson);
+            els.importJsonInput.addEventListener('change', handleImportJson);
+        }
+
+        // ==========================================
+        // 8. 初始化
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', () => {
+            els.expDate.value = getTodayString();
+            loadFromStorage();
+            updateCalculatorUI();
+            renderExpenses();
+            bindEvents();
+        });
+    </script>
+</body>
+</html>
